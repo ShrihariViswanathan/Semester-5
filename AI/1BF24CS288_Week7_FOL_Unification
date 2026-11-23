@@ -1,0 +1,94 @@
+"""
+Unification in First-Order Logic
+Conventions:
+  - Variables start with a lowercase letter: x, y, z
+  - Constants start with an uppercase letter: Riya, Apple, John
+  - Compound terms are tuples: ("Eats", "x", "Apple") means Eats(x, Apple)
+"""
+
+def is_variable(term):
+    return isinstance(term, str) and term[0].islower()
+
+def is_compound(term):
+    return isinstance(term, tuple)
+
+def substitute(term, theta):
+    """Apply substitution theta to a term."""
+    if is_variable(term):
+        return substitute(theta[term], theta) if term in theta else term
+    if is_compound(term):
+        return (term[0],) + tuple(substitute(arg, theta) for arg in term[1:])
+    return term
+
+def occurs_in(var, term, theta):
+    """Occur check: does var appear inside term? (prevents x = f(x))"""
+    if var == term:
+        return True
+    if is_variable(term) and term in theta:
+        return occurs_in(var, theta[term], theta)
+    if is_compound(term):
+        return any(occurs_in(var, arg, theta) for arg in term[1:])
+    return False
+
+def unify_var(var, x, theta):
+    if var in theta:
+        return unify(theta[var], x, theta)
+    if is_variable(x) and x in theta:
+        return unify(var, theta[x], theta)
+    if occurs_in(var, x, theta):
+        return None
+    new_theta = dict(theta)
+    new_theta[var] = x
+    return new_theta
+
+def unify(x, y, theta):
+    """Return the substitution (dict) that unifies x and y, or None on failure."""
+    if theta is None:
+        return None
+    if x == y:
+        return theta
+    if is_variable(x):
+        return unify_var(x, y, theta)
+    if is_variable(y):
+        return unify_var(y, x, theta)
+    if is_compound(x) and is_compound(y):
+        if x[0] != y[0] or len(x) != len(y):   # different predicate or arity
+            return None
+        for a, b in zip(x[1:], y[1:]):
+            theta = unify(a, b, theta)
+            if theta is None:
+                return None
+        return theta
+    return None  # two different constants
+
+def to_str(term):
+    if is_compound(term):
+        return f"{term[0]}({', '.join(to_str(a) for a in term[1:])})"
+    return str(term)
+
+def run(title, x, y):
+    print(f"\n{title}")
+    print(f"  Expression 1: {to_str(x)}")
+    print(f"  Expression 2: {to_str(y)}")
+    theta = unify(x, y, {})
+    if theta is None:
+        print("  Result: FAILURE (not unifiable)")
+    else:
+        print("  Substitution:", {k: to_str(v) for k, v in theta.items()})
+        print("  Unified expression:", to_str(substitute(x, theta)))
+
+if __name__ == "__main__":
+    run("Example 1 (slide 3): Eats(x, Apple) vs Eats(Riya, y)",
+        ("Eats", "x", "Apple"), ("Eats", "Riya", "y"))
+
+    run("Example 2 (slide 2): P(x, h(y)) vs P(A, f(z))",
+        ("P", "x", ("h", "y")), ("P", "A", ("f", "z")))
+
+    run("Example 3 (slide 2): Knows(John, x) vs Knows(x, Elisabeth)",
+        ("Knows", "John", "x"), ("Knows", "x", "Elisabeth"))
+
+    run("Example 4 (slide 2): p(f(A), g(y)) vs p(x, x)",
+        ("p", ("f", "A"), ("g", "y")), ("p", "x", "x"))
+
+    run("Example 5 (occurs check): x vs f(x)",
+        "x", ("f", "x"))
