@@ -1,0 +1,48 @@
+from itertools import product
+
+def implies(a, b):
+    return (not a) or b
+
+# Knowledge base: each sentence is a function that takes a model (dict of truth values)
+KB = {
+    "Q->P":   lambda m: implies(m["Q"], m["P"]),
+    "P->~Q":  lambda m: implies(m["P"], not m["Q"]),
+    "QvR":    lambda m: m["Q"] or m["R"],
+}
+
+SYMBOLS = ["P", "Q", "R"]
+
+def print_truth_table(symbols, kb):
+    """Step (i): print the truth table and mark the models where KB is true."""
+    header = "".join(f"{s:<8}" for s in symbols) + "".join(f"{n:<8}" for n in kb) + "KB"
+    print(header)
+    print("-" * len(header))
+    for values in product([True, False], repeat=len(symbols)):
+        model = dict(zip(symbols, values))
+        results = [s(model) for s in kb.values()]
+        kb_true = all(results)
+        row = "".join(f"{str(model[s]):<8}" for s in symbols)
+        row += "".join(f"{str(r):<8}" for r in results)
+        row += str(kb_true) + ("   <-- model of KB" if kb_true else "")
+        print(row)
+    print()
+
+def tt_entails(symbols, kb, query):
+    """Truth-table enumeration: KB |= query iff query is true in every model where KB is true."""
+    for values in product([True, False], repeat=len(symbols)):
+        model = dict(zip(symbols, values))
+        if all(s(model) for s in kb.values()) and not query(model):
+            return False   # found a model of KB where the query is false
+    return True
+
+if __name__ == "__main__":
+    print_truth_table(SYMBOLS, KB)
+
+    queries = {
+        "R":      lambda m: m["R"],
+        "R->P":   lambda m: implies(m["R"], m["P"]),
+        "Q->R":   lambda m: implies(m["Q"], m["R"]),
+    }
+    for name, q in queries.items():
+        result = "entails" if tt_entails(SYMBOLS, KB, q) else "does NOT entail"
+        print(f"KB {result} {name}")
