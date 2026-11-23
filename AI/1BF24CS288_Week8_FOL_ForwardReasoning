@@ -1,0 +1,132 @@
+"""
+Forward chaining for First-Order Logic (definite clauses)
+Conventions:
+  - Variables are lowercase: p, q, r, x
+  - Constants are capitalized: Robert, A, America, T1
+  - Atoms are tuples: ("Sells", "Robert", "T1", "A") means Sells(Robert, T1, A)
+  - A rule is (premises, conclusion), where premises is a list of atoms
+"""
+
+# ---------- Unification (from Week 7) ----------
+
+def is_variable(term):
+    return isinstance(term, str) and term[0].islower()
+
+def is_compound(term):
+    return isinstance(term, tuple)
+
+def substitute(term, theta):
+    if is_variable(term):
+        return substitute(theta[term], theta) if term in theta else term
+    if is_compound(term):
+        return (term[0],) + tuple(substitute(a, theta) for a in term[1:])
+    return term
+
+def occurs_in(var, term, theta):
+    if var == term:
+        return True
+    if is_variable(term) and term in theta:
+        return occurs_in(var, theta[term], theta)
+    if is_compound(term):
+        return any(occurs_in(var, a, theta) for a in term[1:])
+    return False
+
+def unify_var(var, x, theta):
+    if var in theta:
+        return unify(theta[var], x, theta)
+    if is_variable(x) and x in theta:
+        return unify(var, theta[x], theta)
+    if occurs_in(var, x, theta):
+        return None
+    new_theta = dict(theta)
+    new_theta[var] = x
+    return new_theta
+
+def unify(x, y, theta):
+    if theta is None:
+        return None
+    if x == y:
+        return theta
+    if is_variable(x):
+        return unify_var(x, y, theta)
+    if is_variable(y):
+        return unify_var(y, x, theta)
+    if is_compound(x) and is_compound(y):
+        if x[0] != y[0] or len(x) != len(y):
+            return None
+        for a, b in zip(x[1:], y[1:]):
+            theta = unify(a, b, theta)
+            if theta is None:
+                return None
+        return theta
+    return None
+
+# ---------- Forward chaining ----------
+
+def match(premises, kb, theta):
+    """Yield every substitution that makes all premises match facts in kb."""
+    if not premises:
+        yield theta
+        return
+    first = substitute(premises[0], theta)
+    for fact in kb:
+        new_theta = unify(first, fact, theta)
+        if new_theta is not None:
+            yield from match(premises[1:], kb, new_theta)
+
+def to_str(term):
+    if is_compound(term):
+        return f"{term[0]}({', '.join(to_str(a) for a in term[1:])})"
+    return str(term)
+
+def forward_chain(facts, rules, query):
+    """Repeatedly apply rules to the KB until the query is inferred or nothing new appears."""
+    kb = set(facts)
+    iteration = 0
+    while True:
+        iteration += 1
+        new_facts = set()
+        for premises, conclusion in rules:
+            for theta in match(premises, kb, {}):
+                inferred = substitute(conclusion, theta)
+                if inferred not in kb:
+                    new_facts.add(inferred)
+        if not new_facts:
+            break
+        kb |= new_facts
+        print(f"Iteration {iteration}: inferred",
+              ", ".join(sorted(to_str(f) for f in new_facts)))
+        if query in kb:
+            break
+    return query in kb, kb
+
+if __name__ == "__main__":
+    # Facts
+    facts = [
+        ("American", "Robert"),
+        ("Enemy", "A", "America"),
+        ("Owns", "A", "T1"),
+        ("Missile", "T1"),
+    ]
+
+    # Rules: (premises, conclusion)
+    rules = [
+        # American(p) ∧ Weapon(q) ∧ Sells(p, q, r) ∧ Hostile(r) ⇒ Criminal(p)
+        ([("American", "p"), ("Weapon", "q"), ("Sells", "p", "q", "r"), ("Hostile", "r")],
+         ("Criminal", "p")),
+        # Missile(x) ⇒ Weapon(x)
+        ([("Missile", "x")], ("Weapon", "x")),
+        # Missile(x) ∧ Owns(A, x) ⇒ Sells(Robert, x, A)
+        ([("Missile", "x"), ("Owns", "A", "x")], ("Sells", "Robert", "x", "A")),
+        # Enemy(x, America) ⇒ Hostile(x)
+        ([("Enemy", "x", "America")], ("Hostile", "x")),
+    ]
+
+    query = ("Criminal", "Robert")
+
+    print("Query:", to_str(query))
+    proved, kb = forward_chain(facts, rules, query)
+    print("\nFinal KB:")
+    for fact in sorted(kb, key=to_str):
+        print("  ", to_str(fact))
+    print("\nResult:", "PROVED" if proved else "NOT PROVED")
